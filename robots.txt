@@ -1,0 +1,28 @@
+# GéoTerria - robots.txt
+# Directive de crawling pour les moteurs de recherche
+# Dernière mise à jour: 26/11/2026
+
+# Autoriser l'accès à tous les robots par défaut
+User-agent: *
+Allow: /
+Disallow: /tmp/
+Disallow: /contact-submit.php
+Disallow: /*.pdf$
+Disallow: /*.doc$
+Disallow: /*.docx$
+
+# Délai minimum entre requêtes (en secondes)
+Crawl-delay: 1
+
+# Sitemap principal
+Sitemap: https://geoterria.com/sitemap.xml
+
+# Règles spécifiques pour Google
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0.5
+
+# Règles spécifiques pour Bing
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1

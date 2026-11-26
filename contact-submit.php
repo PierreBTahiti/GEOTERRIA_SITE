@@ -427,7 +427,7 @@ function format_email_admin($data) {
     $html .= "<div class='footer'>";
     $html .= "<p>IP: " . htmlspecialchars($data['ip_address']) . "<br>";
     $html .= "Date: " . htmlspecialchars($data['submitted_at']) . "<br>";
-    $html .= "Formulaire: geoterria.fr/#contact</p>";
+    $html .= "Formulaire: geoterria.com/#contact</p>";
     $html .= "</div>";
     
     $html .= "</div></body></html>";
@@ -517,18 +517,23 @@ function format_email_client($data) {
     $html .= "<div class='section-title'>❓ Des Questions ?</div>";
     $html .= "<p>N'hésitez pas à nous contacter directement :</p>";
     $html .= "<p>";
-    $html .= "<strong>Email:</strong> <a href='mailto:contact@geoterria.fr'>contact@geoterria.fr</a><br>";
-    $html .= "<strong>Site:</strong> <a href='https://geoterria.fr'>geoterria.fr</a>";
+    $html .= "<strong>Email:</strong> <a href='mailto:contact@geoterria.com'>contact@geoterria.com</a><br>";
+    $html .= "<strong>Site:</strong> <a href='https://geoterria.com'>geoterria.com</a>";
     $html .= "</p>";
     $html .= "</div>";
     
     $html .= "<div class='footer'>";
     $html .= "<p>© 2026 GéoTerria - Bureau d'Études Géotechniques<br>";
     $html .= "Certifié NF P 94-500<br>";
-    $html .= "<a href='https://geoterria.fr/confidentialite/'>Politique de Confidentialité</a></p>";
+    $html .= "<a href='https://geoterria.com/confidentialite/'>Politique de Confidentialité</a></p>";
     $html .= "</div>";
     
     $html .= "</div></body></html>";
     return $html;
 }
 ?>
+
+
+
+
+
