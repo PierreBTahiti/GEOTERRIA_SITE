@@ -1,6 +1,296 @@
 const menuToggle = document.querySelector(".menu-toggle");
 const mainNav = document.querySelector(".main-nav");
 
+if (document.body.classList.contains("document-page") && mainNav) {
+  // En-tête des pages annexes : seulement le retour et le contact ; les autres pages sont dans le pied de page.
+  mainNav.querySelectorAll("a").forEach((link) => {
+    if (!link.matches('a[href="../"], a.nav-cta')) link.remove();
+  });
+  let backLink = mainNav.querySelector('a[href="../"]');
+  if (!backLink) {
+    backLink = document.createElement("a");
+    backLink.href = "../";
+    mainNav.prepend(backLink);
+  }
+  const cta = mainNav.querySelector("a.nav-cta");
+  if (cta) cta.innerHTML = 'Contact <span aria-hidden="true">↗</span>';
+  backLink.className = "back-home-link";
+  backLink.innerHTML = '<span aria-hidden="true">←</span> Retour page principale';
+
+  const annexNames = {
+    portfolio: "Portfolio terrain",
+    "expertises-geotechniques": "Expertises",
+    "missions-geotechniques": "Missions G1 à G5",
+    "loi-elan": "Loi ELAN",
+    "mentions-legales": "Mentions légales",
+    confidentialite: "Confidentialité",
+  };
+  const annexSlug = window.location.pathname.split("/").filter(Boolean).filter((part) => part in annexNames).pop();
+  const headerInner = document.querySelector(".header-inner");
+  if (headerInner) {
+    let context = headerInner.querySelector(".page-context");
+    if (!context) {
+      context = document.createElement("span");
+      context.className = "page-context";
+      headerInner.append(context);
+    }
+    context.textContent = annexSlug ? `Page annexe : ${annexNames[annexSlug]}` : "Page annexe";
+  }
+
+  if (annexSlug) {
+    const footerNav = document.querySelector(".document-footer nav");
+    if (footerNav) {
+      const currentLink = footerNav.querySelector(`a[href="../${annexSlug}/"]`);
+      if (currentLink) currentLink.remove();
+    }
+  }
+}
+
+const searchDestinations = [
+  { title: "Terrain à vendre : étude G1 et loi ÉLAN", description: "Obligations, argiles et étude préalable.", path: "loi-elan/#obligations", keywords: "terrain vendre vends vente vendeur acheteur loi elan argile sécheresse retrait gonflement g1 étude préalable" },
+  { title: "Mission G1 : étude géotechnique préalable", description: "Comprendre le terrain avant de définir un projet.", path: "missions-geotechniques/#g1", keywords: "terrain vendre vends vente g1 es pgc préalable loi elan" },
+  { title: "Mission G2 : conception et fondations", description: "Adapter les fondations à votre projet de construction.", path: "missions-geotechniques/#g2", keywords: "construction construire construis maison extension agrandir agrandis piscine fondation g2 avp pro dimensionnement" },
+  { title: "Missions G3 et G4 : travaux", description: "Suivi et supervision géotechniques en phase chantier.", path: "missions-geotechniques/#g3g4", keywords: "chantier travaux g3 g4 exécution supervision suivi" },
+  { title: "Mission G5 : fissures et désordres", description: "Diagnostic géotechnique ciblé d’un ouvrage ou d’un terrain.", path: "missions-geotechniques/#g5", keywords: "fissures tassement mouvement désordre diagnostic g5 sécheresse sinistre" },
+  { title: "Norme NF P 94-500", description: "Comprendre le cadre des missions géotechniques.", path: "missions-geotechniques/#comprendre", keywords: "norme nfp 94 500 missions g1 g2 g3 g4 g5 géotechnique ingénierie" },
+  { title: "Sols et fondations", description: "Ingénierie géotechnique et adaptation au terrain.", path: "expertises-geotechniques/#ingenierie", keywords: "sols fondations ingénierie géotechnique soutènement talus" },
+  { title: "Géologie et sous-sol", description: "Comprendre les formations géologiques du site.", path: "expertises-geotechniques/#geologie", keywords: "géologie sous sol formations carte géologique" },
+  { title: "Sondages et forages", description: "Reconnaissances et investigations géotechniques.", path: "expertises-geotechniques/#sondages", keywords: "sondage forage carottage pénétromètre pressiomètre investigations" },
+  { title: "Essais et laboratoire géotechnique", description: "Caractérisation des sols et essais en laboratoire.", path: "expertises-geotechniques/#essais", keywords: "essai laboratoire proctor cbr granulométrie atterberg caractérisation" },
+  { title: "Eau et hydrogéologie", description: "Nappe, infiltration, piézomètre et pompage.", path: "expertises-geotechniques/#hydrogeologie", keywords: "eau problème probleme nappe hydrogéologie humidité infiltration ruissellement piézomètre pompage perméabilité lefranc nasberg porchet" },
+  { title: "Sites et sols pollués (SSP)", description: "Diagnostic des sols, remblais et eaux souterraines.", path: "expertises-geotechniques/#ssp", keywords: "pollution pollué industriel ssp environnement remblais hydrocarbures btex métaux" },
+  { title: "Chantiers et photographies", description: "Voir les interventions et moyens de reconnaissance.", path: "expertises-geotechniques/#chantiers", keywords: "chantier photographie portfolio forage digue travaux terrain" },
+  { title: "Agences et secteurs d’intervention", description: "Toulon, Aix-en-Provence et Toulouse.", path: "#terrains", keywords: "agence toulon garde aix en provence toulouse adresse secteur var provence occitanie" },
+  { title: "Références techniques", description: "Normes, données publiques et engagements.", path: "#reperes", keywords: "référence eurocode 7 brgm géorisques opqibi assurance" },
+  { title: "FAQ : vendre un terrain et étude de sol", description: "Réponses sur la vente, les obligations et la G1.", path: "#faq-terrain", keywords: "question réponse terrain vente étude sol obligatoire elan" },
+  { title: "FAQ : différence entre G1 et G2", description: "Quelle mission correspond à votre projet ?", path: "#faq-g1-g2", keywords: "différence g1 g2 mission préalable conception" },
+  { title: "FAQ : eau souterraine et essais", description: "Quand étudier une nappe ou la perméabilité ?", path: "#faq-eau", keywords: "eau problème probleme nappe essais pompage piézomètre hydrogéologie" },
+  { title: "FAQ : prix et délais d’une étude", description: "Les facteurs qui déterminent le devis et le calendrier.", path: "#faq-cout", keywords: "prix coût coute combien tarif devis délai durée étude sol" },
+  { title: "FAQ : fissures après une sécheresse", description: "À qui s’adresser et quel diagnostic envisager ?", path: "#faq-fissures", keywords: "fissures sécheresse sinistre tassement diagnostic g5" },
+  { title: "FAQ : sondages et prélèvements", description: "Préparer les investigations sur votre terrain.", path: "#faq-sondages", keywords: "sondage prélèvement forage carotte chantier" },
+  { title: "FAQ : sites industriels et pollution", description: "Étudier un ancien site industriel ou des remblais.", path: "#faq-pollution", keywords: "pollution site industriel remblais ssp" },
+  { title: "Parler de votre projet", description: "Nous transmettre les informations utiles à votre demande.", path: "#contact", keywords: "contact devis projet téléphone email parler demande" },
+  { title: "Loi ÉLAN : préparer les informations du terrain", description: "Commune, parcelle, plans et études déjà disponibles.", path: "loi-elan/#preparer", keywords: "loi elan préparer cadastral commune plan documents parcelle" },
+  { title: "Confidentialité et données personnelles", description: "Traitement des demandes, droits et cookies.", path: "confidentialite/#contenu", keywords: "confidentialité données personnelles rgpd droits cookies traceurs" },
+  { title: "Mentions légales", description: "Éditeur, hébergement et informations du site.", path: "mentions-legales/#contenu", keywords: "mentions légales éditeur hébergement responsabilité" },
+  { title: "Portfolio terrain", description: "Parcourir les photographies des chantiers.", path: "portfolio/", keywords: "portfolio galerie images photos chantiers" }
+];
+
+const normalizeSearchText = (value) => String(value)
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+const searchStopWords = new Set(["les", "des", "une", "un", "pour", "avec", "mon", "ma", "mes", "je", "est", "que", "ou", "ai", "suis", "la", "le", "du", "dans", "sur", "sous", "de", "en", "au", "aux", "par", "notre", "nos", "votre", "vos", "apres", "quand", "comment", "quel", "quelle", "quels", "quelles", "quoi", "faire", "sont"]);
+
+const searchHeader = document.querySelector(".header-inner");
+const searchHomeUrl = new URL(document.body.classList.contains("document-page") ? "../" : "./", document.baseURI);
+if (searchHeader && mainNav) {
+  const searchWidget = document.createElement("div");
+  searchWidget.className = "site-search";
+
+  const searchToggle = document.createElement("button");
+  searchToggle.className = "site-search-toggle";
+  searchToggle.type = "button";
+  searchToggle.setAttribute("aria-label", "Ouvrir la recherche");
+  searchToggle.setAttribute("aria-expanded", "false");
+  searchToggle.setAttribute("aria-controls", "site-search-panel");
+  searchToggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>';
+
+  const searchPanel = document.createElement("div");
+  searchPanel.className = "site-search-panel";
+  searchPanel.id = "site-search-panel";
+  searchPanel.hidden = true;
+
+  const searchForm = document.createElement("form");
+  searchForm.className = "site-search-form";
+  searchForm.setAttribute("role", "search");
+
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.name = "q";
+  searchInput.placeholder = "Rechercher un sujet";
+  searchInput.setAttribute("aria-label", "Rechercher sur le site");
+  searchInput.setAttribute("aria-controls", "site-search-results");
+  searchInput.setAttribute("aria-expanded", "false");
+  searchInput.autocomplete = "off";
+
+  const searchIcon = document.createElement("span");
+  searchIcon.className = "site-search-icon";
+  searchIcon.setAttribute("aria-hidden", "true");
+  searchIcon.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>';
+
+  const searchResults = document.createElement("ul");
+  searchResults.className = "site-search-results";
+  searchResults.id = "site-search-results";
+  searchResults.setAttribute("aria-label", "Résultats de recherche");
+  searchResults.hidden = true;
+
+  const searchStatus = document.createElement("p");
+  searchStatus.className = "site-search-status";
+  searchStatus.setAttribute("role", "status");
+  searchStatus.setAttribute("aria-live", "polite");
+
+  searchForm.append(searchIcon, searchInput);
+  searchPanel.append(searchForm, searchResults, searchStatus);
+  searchWidget.append(searchToggle, searchPanel);
+  mainNav.after(searchWidget);
+
+  const closeSearch = () => {
+    searchPanel.hidden = true;
+    searchToggle.setAttribute("aria-expanded", "false");
+    searchToggle.setAttribute("aria-label", "Ouvrir la recherche");
+    searchInput.setAttribute("aria-expanded", "false");
+  };
+
+  const navigateToSearchResult = (link) => {
+    const destination = new URL(link.href);
+    if (destination.pathname === window.location.pathname && destination.hash) {
+      const targetId = destination.hash.slice(1);
+      const target = document.getElementById(targetId);
+      const hiddenSection = target?.closest("#faq, #reperes");
+      if (hiddenSection && !hiddenSection.classList.contains("secondary-section-open")) {
+        document.querySelector(`#secondary-toggle-${hiddenSection.id}`)?.click();
+      }
+    }
+    closeSearch();
+    if (menuToggle && mainNav) {
+      menuToggle.setAttribute("aria-expanded", "false");
+      menuToggle.setAttribute("aria-label", "Ouvrir le menu");
+      mainNav.classList.remove("is-open");
+    }
+  };
+
+  const renderSearchResults = () => {
+    searchResults.replaceChildren();
+    const tokens = normalizeSearchText(searchInput.value)
+      .split(" ")
+      .filter((token) => token.length > 1 && !searchStopWords.has(token));
+    if (!tokens.length) {
+      searchResults.hidden = true;
+      searchInput.setAttribute("aria-expanded", "false");
+      searchStatus.textContent = "";
+      return;
+    }
+
+    const matches = searchDestinations
+      .map((item) => {
+        const title = normalizeSearchText(item.title);
+        const searchableText = normalizeSearchText(`${item.title} ${item.description} ${item.keywords}`);
+        if (!tokens.every((token) => searchableText.includes(token))) return null;
+        const score = tokens.reduce((total, token) => total + (title.includes(token) ? 2 : 1), 0);
+        return { item, score };
+      })
+      .filter(Boolean)
+      .sort((first, second) => second.score - first.score || first.item.title.localeCompare(second.item.title, "fr"))
+      .slice(0, 6);
+
+    searchResults.hidden = matches.length === 0;
+    searchInput.setAttribute("aria-expanded", String(matches.length > 0));
+    searchStatus.textContent = matches.length
+      ? `${matches.length} résultat${matches.length > 1 ? "s" : ""}.`
+      : "Aucun résultat. Essayez un autre terme, comme « G2 », « eau » ou « fissures ».";
+
+    matches.forEach(({ item }) => {
+      const listItem = document.createElement("li");
+      const link = document.createElement("a");
+      const title = document.createElement("strong");
+      const description = document.createElement("span");
+      title.textContent = item.title;
+      description.textContent = item.description;
+      link.href = new URL(item.path, searchHomeUrl).href;
+      link.append(title, description);
+      link.addEventListener("click", () => navigateToSearchResult(link));
+      listItem.append(link);
+      searchResults.append(listItem);
+    });
+  };
+
+  searchToggle.addEventListener("click", () => {
+    const isOpen = searchToggle.getAttribute("aria-expanded") === "true";
+    if (isOpen) {
+      closeSearch();
+      return;
+    }
+    searchPanel.hidden = false;
+    searchToggle.setAttribute("aria-expanded", "true");
+    searchToggle.setAttribute("aria-label", "Fermer la recherche");
+    renderSearchResults();
+    searchInput.focus();
+  });
+  searchInput.addEventListener("input", renderSearchResults);
+  searchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const firstResult = searchResults.querySelector("a");
+    if (firstResult instanceof HTMLAnchorElement) firstResult.click();
+    else renderSearchResults();
+  });
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      const firstResult = searchResults.querySelector("a");
+      if (firstResult instanceof HTMLAnchorElement) {
+        event.preventDefault();
+        firstResult.focus();
+      }
+    }
+  });
+  searchPanel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeSearch();
+      searchToggle.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Node && !searchWidget.contains(event.target)) closeSearch();
+  });
+}
+
+const sectionNav = document.querySelectorAll('.main-nav a[href^="#"]');
+const observedSections = [...sectionNav]
+  .map((link) => document.querySelector(link.getAttribute("href")))
+  .filter((section) => section instanceof HTMLElement);
+if ("IntersectionObserver" in window && observedSections.length) {
+  const sectionObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      const link = document.querySelector(`.main-nav a[href="#${entry.target.id}"]`);
+      if (link && entry.isIntersecting) link.setAttribute("aria-current", "location");
+      else if (link) link.removeAttribute("aria-current");
+    });
+  }, { rootMargin: "-25% 0px -65% 0px", threshold: 0 });
+  observedSections.forEach((section) => sectionObserver.observe(section));
+}
+const contentMain = document.querySelector("main#contenu");
+const secondarySectionToggles = [
+  ["secondary-toggle-faq", "faq", "la FAQ"],
+  ["secondary-toggle-reperes", "reperes", "les références techniques"]
+];
+
+const portfolioCallout = document.querySelector(".portfolio-callout");
+document.querySelector(".situation-explorer")?.after(portfolioCallout);
+
+secondarySectionToggles.forEach(([buttonId, sectionId, label]) => {
+  const button = document.querySelector(`#${buttonId}`);
+  const section = document.querySelector(`#${sectionId}`);
+  if (!button || !section) return;
+  const toggleItem = button.closest(".secondary-toggle-item");
+  if (toggleItem) toggleItem.after(section);
+  button.addEventListener("click", () => {
+    const isOpen = section.classList.toggle("secondary-section-open");
+    button.setAttribute("aria-expanded", String(isOpen));
+    button.setAttribute("aria-label", `${isOpen ? "Replier" : "Afficher"} ${label}`);
+  });
+});
+
+if (!document.body.classList.contains("document-page") && window.location.hash) {
+  const target = document.getElementById(window.location.hash.slice(1));
+  const hiddenSection = target?.closest("#faq, #reperes");
+  if (hiddenSection && !hiddenSection.classList.contains("secondary-section-open")) {
+    document.querySelector(`#secondary-toggle-${hiddenSection.id}`)?.click();
+    window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+  }
+}
+
 if (menuToggle && mainNav) {
   menuToggle.addEventListener("click", () => {
     const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
@@ -152,7 +442,7 @@ const agencyLocations = {
 const coverageDepartments = {
   "la-garde": ["04", "05", "06", "83", "2A", "2B"],
   eguilles: ["07", "13", "26", "30", "34", "43", "69", "84"],
-  toulouse: ["09", "11", "12", "16", "19", "24", "31", "32", "33", "46", "47", "48", "65", "66", "81", "82", "87"]
+  toulouse: ["09", "11", "12", "16", "19", "24", "31", "32", "33", "46", "47", "48", "65", "66", "81", "82", "87", "40", "64", "34"]
 };
 
 const coverageStyles = {
@@ -164,6 +454,13 @@ const coverageStyles = {
 let showCoverageForOffice = () => {};
 
 const officeButtons = document.querySelectorAll(".office-pin");
+const contactLink = (scheme, value) => {
+  const text = value.trim();
+  const link = document.createElement("a");
+  link.textContent = text;
+  link.href = scheme === "tel" ? `tel:+33${text.replace(/\D/g, "").replace(/^0/, "")}` : `mailto:${text}`;
+  return link;
+};
 if (officeButtons.length) {
   officeButtons.forEach((button) => {
     const office = agencyLocations[button.dataset.office];
@@ -179,8 +476,8 @@ if (officeButtons.length) {
       document.querySelector("#office-name").textContent = selectedOffice.name;
       document.querySelector("#office-address").textContent = selectedOffice.address;
       document.querySelector("#office-area").textContent = selectedOffice.area;
-      document.querySelector("#office-tel").textContent = selectedOffice.tel;
-      document.querySelector("#office-email").textContent = selectedOffice.email;
+      document.querySelector("#office-tel").replaceChildren(contactLink("tel", selectedOffice.tel));
+      document.querySelector("#office-email").replaceChildren(contactLink("mailto", selectedOffice.email));
       showCoverageForOffice(button.dataset.office);
     });
   });
@@ -190,8 +487,8 @@ if (officeButtons.length) {
   document.querySelector("#office-name").textContent = initialOffice.name;
   document.querySelector("#office-address").textContent = initialOffice.address;
   document.querySelector("#office-area").textContent = initialOffice.area;
-  document.querySelector("#office-tel").textContent = initialOffice.tel;
-  document.querySelector("#office-email").textContent = initialOffice.email;
+  document.querySelector("#office-tel").replaceChildren(contactLink("tel", initialOffice.tel));
+  document.querySelector("#office-email").replaceChildren(contactLink("mailto", initialOffice.email));
 }
 
 if (window.L && document.querySelector("#leaflet-map")) {
@@ -274,9 +571,19 @@ if (form instanceof HTMLFormElement) {
   const noDocuments = form.querySelector("#no-documents");
   const attachmentsList = form.querySelector("#attachments-list");
   const addAttachment = form.querySelector("#add-attachment");
+  const formStartInput = form.querySelector("#form-start");
+
+  // Initialiser le timestamp au chargement du formulaire
+  if (formStartInput instanceof HTMLInputElement) {
+    formStartInput.value = String(Math.floor(Date.now() / 1000));
+  }
 
   const getAttachments = () => [...form.querySelectorAll('input[name="attachments"]')]
     .filter((input) => input instanceof HTMLInputElement);
+
+  if (formError instanceof HTMLElement) formError.setAttribute("role", "alert");
+  form.querySelectorAll("[required]").forEach((control) => control.setAttribute("aria-describedby", "form-error"));
+  form.querySelectorAll("[required]").forEach((control) => control.setAttribute("aria-invalid", "false"));
 
   if (noDocuments instanceof HTMLInputElement && attachmentsList instanceof HTMLElement) {
     noDocuments.addEventListener("change", () => {
@@ -299,10 +606,22 @@ if (form instanceof HTMLFormElement) {
     });
   }
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     formNotice.hidden = true;
+    formError.textContent = "";
+
     const hasAttachment = getAttachments().some((input) => input.files?.length);
+    const invalidFile = getAttachments().find((input) => {
+      const file = input.files?.[0];
+      return file && (file.size > 10 * 1024 * 1024 || !["application/pdf", "image/jpeg", "image/png"].includes(file.type));
+    });
+    if (invalidFile) {
+      formError.textContent = "Chaque pièce jointe doit être un PDF, JPG ou PNG de 10 Mo maximum.";
+      invalidFile.setAttribute("aria-invalid", "true");
+      invalidFile.focus();
+      return;
+    }
     if (!noDocuments?.checked && !hasAttachment) {
       formError.textContent = "Ajoutez au moins un document ou cochez « Je n’ai pas de documents à joindre ».";
       getAttachments()[0]?.focus();
@@ -310,6 +629,7 @@ if (form instanceof HTMLFormElement) {
     }
     const invalidControl = [...form.querySelectorAll("[required]")].find((control) => !control.checkValidity());
     if (invalidControl) {
+      invalidControl.setAttribute("aria-invalid", "true");
       formError.textContent = invalidControl.type === "checkbox"
         ? "Votre accord est nécessaire pour traiter votre demande."
         : "Veuillez compléter les champs obligatoires avec des informations valides.";
@@ -317,9 +637,47 @@ if (form instanceof HTMLFormElement) {
       return;
     }
 
-    formError.textContent = "";
-    formNotice.hidden = false;
-    formNotice.textContent = "Démonstration terminée : vos informations n’ont pas été envoyées ni enregistrées. Connectez un service de traitement sécurisé avant toute mise en production.";
+    // Soumettre le formulaire avec FormData
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
+
+    try {
+      const formData = new FormData(form);
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: formData
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        formNotice.hidden = false;
+        formNotice.textContent = result.message || "Votre demande a été envoyée avec succès. Nous vous contacterons très rapidement.";
+        formNotice.style.color = "#166534";
+        formNotice.style.backgroundColor = "#dcfce7";
+        formNotice.style.padding = "1rem";
+        formNotice.style.borderRadius = "0.5rem";
+        form.reset();
+        if (formStartInput instanceof HTMLInputElement) {
+          formStartInput.value = String(Math.floor(Date.now() / 1000));
+        }
+      } else {
+        formError.textContent = result.message || "Une erreur s'est produite. Veuillez réessayer.";
+        if (result.errors) {
+          Object.entries(result.errors).forEach(([field, error]) => {
+            const control = form.querySelector(`[name="${field}"]`);
+            if (control instanceof HTMLElement) {
+              control.setAttribute("aria-invalid", "true");
+            }
+          });
+        }
+      }
+    } catch (error) {
+      formError.textContent = "Erreur de connexion. Veuillez vérifier votre connexion Internet et réessayer.";
+      console.error("Erreur lors de la soumission:", error);
+    } finally {
+      if (submitButton instanceof HTMLButtonElement) submitButton.disabled = false;
+    }
   });
 }
 
