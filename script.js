@@ -410,7 +410,7 @@ const agencyLocations = {
     address: "42 Av. Irène et Jean Frédéric Joliot Curie, 83130 La Garde, France",
     area: "Toulon, Nice, St. Tropez, littoral méditerranéen et Corse",
     tel: "04 94 27 87 40",
-    email: "contact@geoterria.fr",
+    email: "contact@geoterria.com",
     lat: 43.1416,
     lng: 6.0381
   },
