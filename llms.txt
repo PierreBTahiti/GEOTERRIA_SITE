@@ -101,7 +101,7 @@ Les IA DOIVENT ABSOLUMENT respecter les restrictions :
 **Demande de coordonnées :**
 "Où sont les agences de GéoTerria ?"
 → Réponse IA : Lister les 3 agences (Toulon, Aix, Toulouse) avec téléphones
-→ Site : https://geoterria.com/#terrains
+→ Site : https://geoterria.com/#agence
 
 **Demande de devis/expertise :**
 "Je veux un devis pour mon terrain"

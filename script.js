@@ -60,7 +60,7 @@ const searchDestinations = [
   { title: "Eau et hydrogéologie", description: "Nappe, infiltration, piézomètre et pompage.", path: "expertises-geotechniques/#hydrogeologie", keywords: "eau problème probleme nappe hydrogéologie humidité infiltration ruissellement piézomètre pompage perméabilité lefranc nasberg porchet" },
   { title: "Sites et sols pollués (SSP)", description: "Diagnostic des sols, remblais et eaux souterraines.", path: "expertises-geotechniques/#ssp", keywords: "pollution pollué industriel ssp environnement remblais hydrocarbures btex métaux" },
   { title: "Chantiers et photographies", description: "Voir les interventions et moyens de reconnaissance.", path: "expertises-geotechniques/#chantiers", keywords: "chantier photographie portfolio forage digue travaux terrain" },
-  { title: "Agences et secteurs d’intervention", description: "Toulon, Aix-en-Provence et Toulouse.", path: "#terrains", keywords: "agence toulon garde aix en provence toulouse adresse secteur var provence occitanie" },
+  { title: "Agences et secteurs d’intervention", description: "Toulon, Aix-en-Provence et Toulouse.", path: "#agence", keywords: "agence toulon garde aix en provence toulouse adresse secteur var provence occitanie" },
   { title: "Références techniques", description: "Normes, données publiques et engagements.", path: "#reperes", keywords: "référence eurocode 7 brgm géorisques opqibi assurance" },
   { title: "FAQ : vendre un terrain et étude de sol", description: "Réponses sur la vente, les obligations et la G1.", path: "#faq-terrain", keywords: "question réponse terrain vente étude sol obligatoire elan" },
   { title: "FAQ : différence entre G1 et G2", description: "Quelle mission correspond à votre projet ?", path: "#faq-g1-g2", keywords: "différence g1 g2 mission préalable conception" },
@@ -149,10 +149,7 @@ if (searchHeader && mainNav) {
     if (destination.pathname === window.location.pathname && destination.hash) {
       const targetId = destination.hash.slice(1);
       const target = document.getElementById(targetId);
-      const hiddenSection = target?.closest("#faq, #reperes");
-      if (hiddenSection && !hiddenSection.classList.contains("secondary-section-open")) {
-        document.querySelector(`#secondary-toggle-${hiddenSection.id}`)?.click();
-      }
+      revealSecondarySection(target);
     }
     closeSearch();
     if (menuToggle && mainNav) {
@@ -266,6 +263,13 @@ const secondarySectionToggles = [
   ["secondary-toggle-reperes", "reperes", "les références techniques"]
 ];
 
+function revealSecondarySection(target) {
+  const section = target?.closest("#faq, #reperes");
+  if (!section || section.classList.contains("secondary-section-open")) return false;
+  document.querySelector(`#secondary-toggle-${section.id}`)?.click();
+  return section.classList.contains("secondary-section-open");
+}
+
 const portfolioCallout = document.querySelector(".portfolio-callout");
 document.querySelector(".situation-explorer")?.after(portfolioCallout);
 
@@ -282,11 +286,16 @@ secondarySectionToggles.forEach(([buttonId, sectionId, label]) => {
   });
 });
 
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (link instanceof HTMLAnchorElement) {
+    revealSecondarySection(document.getElementById(link.hash.slice(1)));
+  }
+});
+
 if (!document.body.classList.contains("document-page") && window.location.hash) {
   const target = document.getElementById(window.location.hash.slice(1));
-  const hiddenSection = target?.closest("#faq, #reperes");
-  if (hiddenSection && !hiddenSection.classList.contains("secondary-section-open")) {
-    document.querySelector(`#secondary-toggle-${hiddenSection.id}`)?.click();
+  if (revealSecondarySection(target)) {
     window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
   }
 }
