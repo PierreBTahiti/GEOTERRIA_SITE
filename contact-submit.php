@@ -1,6 +1,6 @@
 <?php
 /**
- * GEOTERRIA - Gestionnaire de formulaire de contact sécurisé
+ * GéoTerria - Gestionnaire de formulaire de contact sécurisé
  * 
  * Mesures de sécurité:
  * - Honeypot (champ caché)
@@ -17,9 +17,9 @@ define('MIN_SUBMISSION_TIME', 2); // Délai minimum en secondes
 define('MAX_SUBMISSION_TIME', 300); // Délai maximum (5 min)
 define('RATE_LIMIT_ATTEMPTS', 5); // Nombre de tentatives maximum
 define('RATE_LIMIT_WINDOW', 3600); // Fenêtre temporelle (1 heure)
-define('MAX_FILE_SIZE', 10 * 1024 * 1024); // 10 Mo
+define('MAX_ATTACHMENTS_SIZE', 6 * 1024 * 1024); // 6 Mo au total avant encodage
 define('ALLOWED_MIME_TYPES', ['application/pdf', 'image/jpeg', 'image/png']);
-define('UPLOAD_DIR', '/tmp/geoterria_uploads/'); // Répertoire temporaire
+define('UPLOAD_DIR', sys_get_temp_dir() . '/geoterria_uploads/'); // Répertoire temporaire
 define('ADMIN_EMAIL', 'contact@geoterria.com'); // Email de réception ADMIN
 define('ADMIN_NAME', 'GéoTerria'); // Nom du destinataire admin
 
@@ -28,7 +28,14 @@ header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 
-// Accepter uniquement POST
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['init'] ?? '') === '1') {
+    session_start();
+    $_SESSION['form_submission_time'] = time();
+    header('Cache-Control: no-store');
+    exit(json_encode(['success' => true]));
+}
+
+// Accepter uniquement POST pour les demandes
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     exit(json_encode(['error' => 'Méthode non autorisée']));
@@ -38,6 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 function respond($success, $message) {
     http_response_code($success ? 200 : 400);
     exit(json_encode(['success' => $success, 'message' => $message]));
+}
+
+if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    respond(false, 'Envoi vide ou trop volumineux pour le serveur. Réduisez les fichiers et réessayez.');
 }
 
 // 1. VÉRIFICATION DU HONEYPOT (sécurité contre les bots)
@@ -71,13 +82,12 @@ if (!isset($_SESSION)) {
 }
 
 if (!isset($_SESSION['form_submission_time'])) {
-    $_SESSION['form_submission_time'] = time();
-    respond(false, 'Veuillez remplir le formulaire correctement.');
+    respond(false, 'Le formulaire n’a pas été initialisé. Actualisez la page et réessayez.');
 }
 
 $submission_duration = time() - $_SESSION['form_submission_time'];
 if ($submission_duration < MIN_SUBMISSION_TIME || $submission_duration > MAX_SUBMISSION_TIME) {
-    respond(false, 'Délai invalide. Veuillez réessayer.');
+    respond(false, 'Délai invalide. Actualisez la page et réessayez.');
 }
 
 // 3. VALIDATION ET SANITIZATION DES DONNÉES
@@ -86,13 +96,25 @@ $errors = [];
 
 // Vérifier les champs obligatoires
 foreach ($required_fields as $field) {
-    if (empty($_POST[$field])) {
+    if (!isset($_POST[$field]) || !is_string($_POST[$field]) || trim($_POST[$field]) === '') {
         $errors[] = "Le champ '$field' est obligatoire";
     }
 }
 
+$billing_party = $_POST['billing_party'] ?? '';
+if (!is_string($billing_party) || !in_array($billing_party, ['self', 'other'], true)) {
+    $errors[] = 'Veuillez indiquer qui sera facturé';
+} elseif ($billing_party === 'other' && (!isset($_POST['billing_name']) || !is_string($_POST['billing_name']) || trim($_POST['billing_name']) === '')) {
+    $errors[] = 'Le nom du client à facturer est obligatoire';
+}
+foreach (['company', 'billing_name', 'billing_company'] as $field) {
+    if (isset($_POST[$field]) && !is_string($_POST[$field])) {
+        $errors[] = "Le champ '$field' est invalide";
+    }
+}
+
 // Email valide
-if (!empty($_POST['email'])) {
+if (isset($_POST['email']) && is_string($_POST['email']) && $_POST['email'] !== '') {
     if (!filter_var($_POST['email'], FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Email invalide';
     }
@@ -103,7 +125,7 @@ if (!empty($_POST['email'])) {
 }
 
 // Téléphone (format basique)
-if (!empty($_POST['phone'])) {
+if (isset($_POST['phone']) && is_string($_POST['phone']) && $_POST['phone'] !== '') {
     if (!preg_match('/^[\d\s+\-()]+$/', $_POST['phone'])) {
         $errors[] = 'Téléphone invalide';
     }
@@ -123,11 +145,6 @@ $uploaded_files = [];
 $has_documents = !empty($_POST['no_documents']) ? false : true;
 
 if ($has_documents && !empty($_FILES['attachments'])) {
-    // Créer le répertoire s'il n'existe pas
-    if (!is_dir(UPLOAD_DIR)) {
-        mkdir(UPLOAD_DIR, 0755, true);
-    }
-
     $attachments = $_FILES['attachments'];
     
     // Gérer plusieurs fichiers (si name="attachments[]")
@@ -141,6 +158,21 @@ if ($has_documents && !empty($_FILES['attachments'])) {
         ];
     }
 
+    foreach ($attachments['error'] as $error) {
+        if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            respond(false, 'Un fichier dépasse la limite autorisée par le serveur.');
+        }
+    }
+
+    if (array_sum($attachments['size']) > MAX_ATTACHMENTS_SIZE) {
+        respond(false, 'Les pièces jointes ne doivent pas dépasser 6 Mo au total.');
+    }
+
+    // Créer le répertoire s'il n'existe pas
+    if (!is_dir(UPLOAD_DIR)) {
+        mkdir(UPLOAD_DIR, 0755, true);
+    }
+
     foreach ($attachments['name'] as $key => $filename) {
         if ($attachments['error'][$key] === UPLOAD_ERR_NO_FILE) {
             continue;
@@ -148,12 +180,6 @@ if ($has_documents && !empty($_FILES['attachments'])) {
 
         if ($attachments['error'][$key] !== UPLOAD_ERR_OK) {
             $errors[] = "Erreur lors de l'upload du fichier: code {$attachments['error'][$key]}";
-            continue;
-        }
-
-        // Vérifications de sécurité
-        if ($attachments['size'][$key] > MAX_FILE_SIZE) {
-            $errors[] = 'Fichier trop volumineux (max 10 Mo)';
             continue;
         }
 
@@ -182,12 +208,17 @@ if ($has_documents && !empty($_FILES['attachments'])) {
             $uploaded_files[] = [
                 'original' => basename($filename),
                 'path' => $upload_path,
-                'size' => $attachments['size'][$key]
+                'size' => $attachments['size'][$key],
+                'mime' => $mime_type
             ];
         } else {
             $errors[] = 'Erreur lors de la sauvegarde du fichier';
         }
     }
+}
+
+if (empty($uploaded_files) && ($_POST['no_documents'] ?? '') !== 'on') {
+    $errors[] = 'Ajoutez au moins un document ou indiquez que vous n’en avez pas';
 }
 
 if (!empty($errors)) {
@@ -205,20 +236,45 @@ $data = [
     'location' => sanitize_text($_POST['location'] ?? ''),
     'billing_address' => sanitize_text($_POST['billing_address'] ?? ''),
     'name' => sanitize_text($_POST['name'] ?? ''),
+    'company' => sanitize_text($_POST['company'] ?? ''),
+    'billing_party' => $billing_party,
+    'billing_name' => $billing_party === 'other' ? sanitize_text($_POST['billing_name'] ?? '') : sanitize_text($_POST['name'] ?? ''),
+    'billing_company' => $billing_party === 'other' ? sanitize_text($_POST['billing_company'] ?? '') : sanitize_text($_POST['company'] ?? ''),
     'email' => strtolower(trim($_POST['email'] ?? '')),
     'phone' => sanitize_text($_POST['phone'] ?? ''),
     'message' => sanitize_text($_POST['message'] ?? ''),
     'submitted_at' => date('Y-m-d H:i:s'),
     'ip_address' => $client_ip,
-    'files' => $uploaded_files
+    'files' => $uploaded_files,
+    'no_documents' => !$has_documents
 ];
 
 // 6. ENVOYER L'EMAIL À L'ADMIN
 $email_body_admin = format_email_admin($data);
+$admin_content_type = 'text/html; charset=UTF-8';
+if (!empty($uploaded_files)) {
+    $boundary = 'geoterria_' . bin2hex(random_bytes(16));
+    $admin_content_type = 'multipart/mixed; boundary="' . $boundary . '"';
+    $multipart = "--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+    $multipart .= chunk_split(base64_encode($email_body_admin)) . "\r\n";
+    $extensions = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
+    foreach ($uploaded_files as $index => $file) {
+        $contents = file_get_contents($file['path']);
+        if ($contents === false) {
+            respond(false, 'Impossible de lire une pièce jointe. Veuillez réessayer.');
+        }
+        $filename = 'document-' . ($index + 1) . '.' . $extensions[$file['mime']];
+        $multipart .= "--$boundary\r\nContent-Type: {$file['mime']}; name=\"$filename\"\r\n";
+        $multipart .= "Content-Disposition: attachment; filename=\"$filename\"\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+        $multipart .= chunk_split(base64_encode($contents)) . "\r\n";
+    }
+    $email_body_admin = $multipart . "--$boundary--\r\n";
+}
 $headers_admin = [
     'From' => 'noreply@' . preg_replace('/www\./', '', $_SERVER['HTTP_HOST']),
     'Reply-To' => $data['email'],
-    'Content-Type' => 'text/html; charset=UTF-8',
+    'MIME-Version' => '1.0',
+    'Content-Type' => $admin_content_type,
     'X-Priority' => '2',
     'X-MSMail-Priority' => 'High'
 ];
@@ -270,7 +326,7 @@ $rate_data[time()] = time();
 file_put_contents($cache_file, json_encode($rate_data));
 
 // 10. RÉINITIALISER LA SESSION
-unset($_SESSION['form_submission_time']);
+$_SESSION['form_submission_time'] = time();
 
 // 11. RÉPONSE DE SUCCÈS
 respond(true, 'Merci! Votre demande a été envoyée avec succès. Un email de confirmation vous a été envoyé, et nous vous contacterons très rapidement.');
@@ -309,9 +365,12 @@ function format_email($data) {
     $output .= "\nCOORDONNÉES\n";
     $output .= "----\n";
     $output .= "Nom: " . $data['name'] . "\n";
+    if ($data['company']) $output .= "Raison sociale du demandeur: " . $data['company'] . "\n";
     $output .= "Email: " . $data['email'] . "\n";
     $output .= "Téléphone: " . $data['phone'] . "\n";
     $output .= "Adresse de facturation: " . $data['billing_address'] . "\n";
+    $output .= "Client à facturer: " . $data['billing_name'] . "\n";
+    if ($data['billing_company']) $output .= "Raison sociale du client: " . $data['billing_company'] . "\n";
     
     if ($data['message']) {
         $output .= "\nMESSAGE\n";
@@ -398,10 +457,16 @@ function format_email_admin($data) {
     $html .= "<div class='section'>";
     $html .= "<div class='section-title'>👤 Coordonnées</div>";
     $html .= "<div class='field'><span class='label'>Nom:</span><span class='value'>" . htmlspecialchars($data['name']) . "</span></div>";
+    if (!empty($data['company'])) $html .= "<div class='field'><span class='label'>Raison sociale du demandeur:</span><span class='value'>" . htmlspecialchars($data['company']) . "</span></div>";
     $html .= "<div class='field'><span class='label'>Email:</span><span class='value'><a href='mailto:" . htmlspecialchars($data['email']) . "'>" . htmlspecialchars($data['email']) . "</a></span></div>";
     $html .= "<div class='field'><span class='label'>Téléphone:</span><span class='value'><a href='tel:" . htmlspecialchars($data['phone']) . "'>" . htmlspecialchars($data['phone']) . "</a></span></div>";
-    $html .= "<div class='field'><span class='label'>Facturation:</span><span class='value'>" . htmlspecialchars($data['billing_address']) . "</span></div>";
     $html .= "</div>";
+
+    $html .= "<div class='section'><div class='section-title'>Facturation</div>";
+    $html .= "<div class='field'><span class='label'>Client à facturer:</span><span class='value'>" . htmlspecialchars($data['billing_name']) . "</span></div>";
+    if (!empty($data['billing_company'])) $html .= "<div class='field'><span class='label'>Raison sociale:</span><span class='value'>" . htmlspecialchars($data['billing_company']) . "</span></div>";
+    $html .= "<div class='field'><span class='label'>Adresse:</span><span class='value'>" . htmlspecialchars($data['billing_address']) . "</span></div>";
+    $html .= "<div class='field'><span class='label'>Demande pour:</span><span class='value'>" . ($data['billing_party'] === 'self' ? 'Le demandeur' : 'Un autre client') . "</span></div></div>";
     
     // Message
     if (!empty($data['message'])) {
@@ -421,6 +486,8 @@ function format_email_admin($data) {
         }
         $html .= "</div>";
         $html .= "</div>";
+    } elseif ($data['no_documents']) {
+        $html .= "<div class='section'><div class='section-title'>Pièces jointes</div><div>Le demandeur n’a pas de documents à joindre.</div></div>";
     }
     
     // Métadonnées

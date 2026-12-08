@@ -450,8 +450,8 @@ const agencyLocations = {
 // Department codes grouped by agency. The selected agency is the only one highlighted.
 const coverageDepartments = {
   "la-garde": ["04", "05", "06", "83", "2A", "2B"],
-  eguilles: ["07", "13", "26", "30", "34", "43", "69", "84"],
-  toulouse: ["09", "11", "12", "16", "19", "24", "31", "32", "33", "46", "47", "48", "65", "66", "81", "82", "87", "40", "64", "34"]
+  eguilles: ["07", "13", "26", "30", "43", "69", "84"],
+  toulouse: ["09", "11", "12", "16", "19", "24", "31", "32", "33", "46", "47", "48", "65", "66", "81", "82", "87", "40", "64"]
 };
 
 const coverageStyles = {
@@ -518,16 +518,73 @@ if (window.L && document.querySelector("#leaflet-map")) {
     });
   };
 
+  const splitHerault = (feature, keepWest) => {
+    const splitLongitude = 3.37;
+    if (feature?.geometry?.type !== "MultiPolygon") {
+      throw new Error("Géométrie inattendue pour le département 34.");
+    }
+
+    const polygons = feature.geometry.coordinates.flatMap((polygon) => {
+      if (polygon.length !== 1) {
+        throw new Error("Le découpage du département 34 ne prend pas en charge les polygones avec trous.");
+      }
+      const ring = polygon[0];
+      const isInside = (point) => keepWest ? point[0] < splitLongitude : point[0] > splitLongitude;
+      if (ring.some((point) => point[0] === splitLongitude)) {
+        throw new Error("Un sommet du département 34 se trouve sur la limite de découpage.");
+      }
+      const clipped = [];
+      let crossings = 0;
+      for (let i = 0; i < ring.length - 1; i++) {
+        const start = ring[i];
+        const end = ring[i + 1];
+        const startInside = isInside(start);
+        const endInside = isInside(end);
+        if (startInside) clipped.push(start);
+        if (startInside !== endInside) {
+          crossings++;
+          const ratio = (splitLongitude - start[0]) / (end[0] - start[0]);
+          clipped.push([splitLongitude, start[1] + ratio * (end[1] - start[1])]);
+        }
+      }
+      if (crossings > 2) {
+        throw new Error("Le contour du département 34 nécessite un découpage géométrique plus complexe.");
+      }
+      if (!clipped.length) return [];
+      clipped.push(clipped[0]);
+      return [[clipped]];
+    });
+
+    return {
+      type: "Feature",
+      properties: { ...feature.properties, coveragePart: keepWest ? "ouest" : "est" },
+      geometry: { type: "MultiPolygon", coordinates: polygons }
+    };
+  };
+
   fetch("https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/departements.geojson")
     .then((response) => {
       if (!response.ok) throw new Error(`GeoJSON request failed: ${response.status}`);
       return response.json();
     })
     .then((geojson) => {
+      let heraultWest;
+      let heraultEast;
+      try {
+        const herault = geojson.features.find((feature) => String(feature.properties.code).toUpperCase() === "34");
+        const west = splitHerault(herault, true);
+        const east = splitHerault(herault, false);
+        heraultWest = west;
+        heraultEast = east;
+      } catch (error) {
+        console.warn("Impossible de découper les secteurs de l’Hérault.", error);
+      }
       Object.entries(coverageDepartments).forEach(([officeKey, departmentCodes]) => {
         const style = coverageStyles[officeKey];
+        const heraultPart = officeKey === "toulouse" ? "ouest" : officeKey === "eguilles" ? "est" : null;
         coverageLayers[officeKey] = L.geoJSON(geojson, {
-          filter: (feature) => departmentCodes.includes(String(feature.properties.code).toUpperCase()),
+          filter: (feature) => departmentCodes.includes(String(feature.properties.code).toUpperCase()) ||
+            (heraultPart !== null && feature.properties.code === "34" && feature.properties.coveragePart === heraultPart),
           style: {
             color: style.color,
             weight: 1.2,
@@ -536,8 +593,11 @@ if (window.L && document.querySelector("#leaflet-map")) {
           }
         }).bindTooltip((layer) => {
           const code = String(layer.feature?.properties?.code || "").toUpperCase();
+          if (code === "34") return `Département 34 (${layer.feature.properties.coveragePart})`;
           return code ? `Département ${code}` : "Département";
         });
+        if (officeKey === "toulouse" && heraultWest) coverageLayers[officeKey].addData(heraultWest);
+        if (officeKey === "eguilles" && heraultEast) coverageLayers[officeKey].addData(heraultEast);
       });
       showCoverageForOffice(document.querySelector(".office-pin.is-active")?.dataset.office || "la-garde");
     })
@@ -578,39 +638,79 @@ if (form instanceof HTMLFormElement) {
   const formError = form.querySelector("#form-error");
   const formNotice = form.querySelector("#form-notice");
   const noDocuments = form.querySelector("#no-documents");
+  const attachmentFiles = form.querySelector("#attachment-files");
   const attachmentsList = form.querySelector("#attachments-list");
   const addAttachment = form.querySelector("#add-attachment");
   const formStartInput = form.querySelector("#form-start");
+  const billingIdentity = form.querySelector("#billing-identity");
+  const billingName = form.querySelector("#billing-name");
+  const billingCompany = form.querySelector("#billing-company");
+  const billingChoices = form.querySelectorAll('input[name="billing_party"]');
+
+  const sessionReady = fetch(`${form.action}?init=1`, { cache: "no-store" })
+    .then((response) => {
+      if (!response.ok) throw new Error(`Initialisation du formulaire : ${response.status}`);
+      return true;
+    })
+    .catch((error) => {
+      console.error("Impossible d'initialiser le formulaire de contact.", error);
+      return false;
+    });
+
+  const updateBillingIdentity = () => {
+    const other = form.querySelector('input[name="billing_party"]:checked')?.value === "other";
+    if (billingIdentity instanceof HTMLElement) billingIdentity.hidden = !other;
+    if (billingName instanceof HTMLInputElement) {
+      billingName.disabled = !other;
+      billingName.required = other;
+      billingName.setAttribute("aria-describedby", "form-error");
+    }
+    if (billingCompany instanceof HTMLInputElement) billingCompany.disabled = !other;
+  };
+  billingChoices.forEach((choice) => choice.addEventListener("change", updateBillingIdentity));
+  updateBillingIdentity();
 
   // Initialiser le timestamp au chargement du formulaire
   if (formStartInput instanceof HTMLInputElement) {
     formStartInput.value = String(Math.floor(Date.now() / 1000));
   }
 
-  const getAttachments = () => [...form.querySelectorAll('input[name="attachments"]')]
+  const getAttachments = () => [...form.querySelectorAll('input[name="attachments[]"]')]
     .filter((input) => input instanceof HTMLInputElement);
 
   if (formError instanceof HTMLElement) formError.setAttribute("role", "alert");
   form.querySelectorAll("[required]").forEach((control) => control.setAttribute("aria-describedby", "form-error"));
   form.querySelectorAll("[required]").forEach((control) => control.setAttribute("aria-invalid", "false"));
+  form.addEventListener("input", (event) => {
+    if (event.target instanceof HTMLElement) event.target.removeAttribute("aria-invalid");
+  });
 
-  if (noDocuments instanceof HTMLInputElement && attachmentsList instanceof HTMLElement) {
-    noDocuments.addEventListener("change", () => {
+  const updateAttachments = () => {
+    if (noDocuments instanceof HTMLInputElement && attachmentsList instanceof HTMLElement) {
+      if (attachmentFiles instanceof HTMLElement) attachmentFiles.classList.toggle("is-disabled", noDocuments.checked);
       getAttachments().forEach((input) => {
         input.disabled = noDocuments.checked;
         if (noDocuments.checked) input.value = "";
       });
-      if (addAttachment instanceof HTMLButtonElement) addAttachment.disabled = noDocuments.checked;
-    });
-  }
+      if (addAttachment instanceof HTMLButtonElement) {
+        addAttachment.disabled = noDocuments.checked;
+        addAttachment.hidden = noDocuments.checked || !getAttachments().every((input) => input.files?.length);
+      }
+    }
+  };
+  if (noDocuments instanceof HTMLInputElement) noDocuments.addEventListener("change", updateAttachments);
+  if (attachmentsList instanceof HTMLElement) attachmentsList.addEventListener("change", updateAttachments);
+  updateAttachments();
 
   if (addAttachment instanceof HTMLButtonElement && attachmentsList instanceof HTMLElement) {
     addAttachment.addEventListener("click", () => {
       const input = document.createElement("input");
       input.type = "file";
-      input.name = "attachments";
+      input.name = "attachments[]";
       input.accept = ".pdf,.jpg,.jpeg,.png";
+      input.setAttribute("aria-label", "Pièce jointe supplémentaire");
       attachmentsList.append(input);
+      updateAttachments();
       input.focus();
     });
   }
@@ -620,15 +720,34 @@ if (form instanceof HTMLFormElement) {
     formNotice.hidden = true;
     formError.textContent = "";
 
-    const hasAttachment = getAttachments().some((input) => input.files?.length);
-    const invalidFile = getAttachments().find((input) => {
+    const invalidControl = [...form.querySelectorAll("[required]")].find((control) => !control.checkValidity());
+    if (invalidControl) {
+      invalidControl.setAttribute("aria-invalid", "true");
+      formError.textContent = invalidControl.type === "checkbox"
+        ? "Votre accord est nécessaire pour traiter votre demande."
+        : invalidControl.name === "billing_party"
+          ? "Veuillez indiquer qui sera facturé."
+          : "Veuillez compléter les champs obligatoires avec des informations valides.";
+      invalidControl.focus();
+      return;
+    }
+
+    const attachments = getAttachments();
+    const hasAttachment = attachments.some((input) => input.files?.length);
+    const invalidFile = attachments.find((input) => {
       const file = input.files?.[0];
-      return file && (file.size > 10 * 1024 * 1024 || !["application/pdf", "image/jpeg", "image/png"].includes(file.type));
+      return file && !["application/pdf", "image/jpeg", "image/png"].includes(file.type);
     });
     if (invalidFile) {
-      formError.textContent = "Chaque pièce jointe doit être un PDF, JPG ou PNG de 10 Mo maximum.";
+      formError.textContent = "Les pièces jointes doivent être au format PDF, JPG ou PNG.";
       invalidFile.setAttribute("aria-invalid", "true");
       invalidFile.focus();
+      return;
+    }
+    const totalSize = attachments.reduce((total, input) => total + (input.files?.[0]?.size || 0), 0);
+    if (totalSize > 6 * 1024 * 1024) {
+      formError.textContent = "Les pièces jointes ne doivent pas dépasser 6 Mo au total.";
+      attachments[0]?.focus();
       return;
     }
     if (!noDocuments?.checked && !hasAttachment) {
@@ -636,21 +755,15 @@ if (form instanceof HTMLFormElement) {
       getAttachments()[0]?.focus();
       return;
     }
-    const invalidControl = [...form.querySelectorAll("[required]")].find((control) => !control.checkValidity());
-    if (invalidControl) {
-      invalidControl.setAttribute("aria-invalid", "true");
-      formError.textContent = invalidControl.type === "checkbox"
-        ? "Votre accord est nécessaire pour traiter votre demande."
-        : "Veuillez compléter les champs obligatoires avec des informations valides.";
-      invalidControl.focus();
-      return;
-    }
-
     // Soumettre le formulaire avec FormData
     const submitButton = form.querySelector('button[type="submit"]');
     if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
 
     try {
+      if (!await sessionReady) {
+        formError.textContent = "Le formulaire n’a pas pu être initialisé. Actualisez la page ou contactez-nous directement.";
+        return;
+      }
       const formData = new FormData(form);
       const response = await fetch(form.action, {
         method: 'POST',
@@ -667,6 +780,11 @@ if (form instanceof HTMLFormElement) {
         formNotice.style.padding = "1rem";
         formNotice.style.borderRadius = "0.5rem";
         form.reset();
+        getAttachments().slice(1).forEach((input) => input.remove());
+        updateAttachments();
+        updateBillingIdentity();
+        form.querySelectorAll('[aria-invalid="true"]').forEach((control) => control.removeAttribute("aria-invalid"));
+        form.querySelectorAll("[data-other-target]").forEach((select) => select.dispatchEvent(new Event("change")));
         if (formStartInput instanceof HTMLInputElement) {
           formStartInput.value = String(Math.floor(Date.now() / 1000));
         }
@@ -682,7 +800,9 @@ if (form instanceof HTMLFormElement) {
         }
       }
     } catch (error) {
-      formError.textContent = "Erreur de connexion. Veuillez vérifier votre connexion Internet et réessayer.";
+      formError.textContent = error instanceof SyntaxError
+        ? "Réponse invalide du serveur. Vérifiez la taille de vos fichiers ou contactez-nous directement."
+        : "Erreur de connexion. Veuillez vérifier votre connexion Internet et réessayer.";
       console.error("Erreur lors de la soumission:", error);
     } finally {
       if (submitButton instanceof HTMLButtonElement) submitButton.disabled = false;

@@ -1,6 +1,6 @@
 llms.txt
 
-# GEOTERRIA - Bureau d'Études Géotechniques Indépendant
+# GéoTerria - Bureau d'Études Géotechniques Indépendant
 
 ## Organisation
 
