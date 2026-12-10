@@ -430,7 +430,7 @@ const agencyLocations = {
     address: "320 rue Topaze Z.I Les Jalassières, 13510 EGUILLES, France",
     area: "Aix, Marseille, Provence, vallée du Rhône et jusqu’à Lyon",
     tel: "04 42 26 14 15",
-    email: "contacteguilles@geoterria.com",
+    email: "contact.eguilles@geoterria.com",
     lat: 43.5477,
     lng: 5.3585
   },
